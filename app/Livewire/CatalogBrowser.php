@@ -4,8 +4,10 @@ namespace App\Livewire;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductMedia;
 use App\Models\Setting;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -247,6 +249,36 @@ class CatalogBrowser extends Component
             default => $productsCollection->sortByDesc('is_featured')->sortByDesc('created_at'),
         })->values();
 
+        $homeCollections = collect();
+        /** @var Collection<int, array{product: Product, media: ProductMedia}> $homeHeroSlides */
+        $homeHeroSlides = collect();
+        if ($activeCategory === null && blank($this->search)) {
+            $activeCategoryIds = $categories->modelKeys();
+            $activeHomeProducts = $productsCollection
+                ->sortByDesc('created_at')
+                ->filter(fn (Product $product): bool => in_array($product->category_id, $activeCategoryIds, true))
+                ->values();
+            $homeCollections = $activeHomeProducts
+                ->groupBy('category_id')
+                ->map(fn ($categoryProducts) => $categoryProducts->take(6)->values());
+            $homeHeroSlides = $activeHomeProducts
+                ->map(function (Product $product): ?array {
+                    $media = $product->media->first(
+                        fn (ProductMedia $media): bool => $media->is_primary
+                            && $media->type === 'image'
+                            && filled($media->file_path)
+                    ) ?? $product->media->first(
+                        fn (ProductMedia $media): bool => $media->type === 'image'
+                            && filled($media->file_path)
+                    );
+
+                    return $media ? ['product' => $product, 'media' => $media] : null;
+                })
+                ->filter()
+                ->take(4)
+                ->values();
+        }
+
         // Pagination manuelle propre sur la collection filtrée
         $perPage = 16;
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
@@ -267,6 +299,8 @@ class CatalogBrowser extends Component
                 static fn (array $options, string $key): bool => ! in_array($key, ['couleur', 'tailles'], true),
                 ARRAY_FILTER_USE_BOTH
             ),
+            'homeCollections' => $homeCollections,
+            'homeHeroSlides' => $homeHeroSlides,
             'availableSizes' => $categorySlug === 'invitees-mariage'
                 ? $availableSizes->filter()->unique()->values()
                 : $availableSizes->filter()->unique()->sort()->values(),
@@ -279,6 +313,7 @@ class CatalogBrowser extends Component
                 'catalog_filters.category_headings.'.$categorySlug,
                 $activeCategory?->name ?? 'Nouveautés'
             ),
+            'isHomePage' => is_null($activeCategory),
             'isWeddingGuestCategory' => $categorySlug === 'invitees-mariage',
             'currency' => Setting::get('currency', 'FCFA'),
         ]);
