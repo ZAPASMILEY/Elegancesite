@@ -11,15 +11,14 @@ class OrderItem extends Model
         'order_id',
         'product_id',
         'product_name',
-        'mode',
-        'size',
-        'color',
+        'transaction_type',
+        'selected_size',
+        'selected_color',
         'quantity',
         'unit_price',
-        'total_price',
+        'deposit_amount',
         'rental_start_date',
         'rental_end_date',
-        'measurements',
     ];
 
     protected function casts(): array
@@ -27,10 +26,9 @@ class OrderItem extends Model
         return [
             'quantity' => 'integer',
             'unit_price' => 'decimal:2',
-            'total_price' => 'decimal:2',
+            'deposit_amount' => 'decimal:2',
             'rental_start_date' => 'date',
             'rental_end_date' => 'date',
-            'measurements' => 'array',
         ];
     }
 

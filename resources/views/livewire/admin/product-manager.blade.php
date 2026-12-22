@@ -241,7 +241,7 @@
                     @if(!in_array($filterKey, ['couleur', 'tailles'], true) && $options !== [])
                         <fieldset class="space-y-2 border-t border-stone-100 pt-4">
                             <legend class="text-[11px] uppercase tracking-wider text-stone-600">
-                                {{ \App\Models\Category::filterLabel($filterKey) }}
+                                {{ $formCategory?->filterLabelFor($filterKey) ?? \App\Models\Category::filterLabel($filterKey) }}
                             </legend>
                             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 @foreach($options as $option)

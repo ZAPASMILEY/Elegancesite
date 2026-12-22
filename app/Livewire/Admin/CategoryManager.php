@@ -23,7 +23,8 @@ class CategoryManager extends Component
 
     public bool $is_active = true;
 
-    public string $filter_schema_json = '';
+    /** @var array<int, array{key: string, label: string, options: string}> */
+    public array $criteria = [];
 
     public string $search = '';
 
@@ -43,7 +44,11 @@ class CategoryManager extends Component
             'slug' => $slugRule,
             'sort_order' => 'required|integer|min:0|max:9999',
             'is_active' => 'boolean',
-            'filter_schema_json' => 'nullable|string',
+            'criteria' => ['nullable', 'array', 'max:20'],
+            'criteria.*' => ['array:key,label,options'],
+            'criteria.*.key' => ['nullable', 'string', 'regex:/^[a-z][a-z0-9_]*$/'],
+            'criteria.*.label' => ['required', 'string', 'max:80'],
+            'criteria.*.options' => ['required', 'string', 'max:2000'],
         ];
     }
 
@@ -63,9 +68,14 @@ class CategoryManager extends Component
         $this->slug = $category->slug;
         $this->sort_order = (int) ($category->sort_order ?? 0);
         $this->is_active = (bool) $category->is_active;
-        $this->filter_schema_json = ! empty($category->filter_schema)
-            ? json_encode($category->filter_schema, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
-            : '';
+        $this->criteria = collect($category->availableFilterSchema())
+            ->map(fn (array $options, string $key): array => [
+                'key' => $key,
+                'label' => $category->filterLabelFor($key),
+                'options' => implode(', ', $options),
+            ])
+            ->values()
+            ->all();
 
         $this->resetValidation();
         $this->feedbackMessage = '';
@@ -78,8 +88,19 @@ class CategoryManager extends Component
         $this->slug = '';
         $this->sort_order = (int) (Category::max('sort_order') ?? 0) + 1;
         $this->is_active = true;
-        $this->filter_schema_json = '';
+        $this->criteria = [];
         $this->resetValidation();
+    }
+
+    public function addCriterion(): void
+    {
+        $this->criteria[] = ['key' => '', 'label' => '', 'options' => ''];
+    }
+
+    public function removeCriterion(int $index): void
+    {
+        unset($this->criteria[$index]);
+        $this->criteria = array_values($this->criteria);
     }
 
     public function save(): void
@@ -87,16 +108,49 @@ class CategoryManager extends Component
         $this->slug = Str::slug($this->slug ?: $this->name);
         $this->validate();
 
-        $schema = null;
-        if (filled($this->filter_schema_json)) {
-            $decoded = json_decode($this->filter_schema_json, true);
-            if (json_last_error() !== JSON_ERROR_NONE || ! is_array($decoded)) {
-                $this->addError('filter_schema_json', 'JSON invalide. Exemple : {"couleur":["Ivoire","Blanc"],"taille":["36","38"]}');
+        $schema = [];
+        $labels = [];
+        foreach ($this->criteria as $index => $criterion) {
+            $label = trim($criterion['label']);
+            $key = trim((string) ($criterion['key'] ?? ''));
+            if ($key === '') {
+                $key = Str::slug($label, '_');
+                if ($key !== '' && ! preg_match('/^[a-z]/', $key)) {
+                    $key = 'critere_'.$key;
+                }
+            }
+
+            if ($key === '' || ! preg_match('/^[a-z][a-z0-9_]*$/', $key)) {
+                $this->addError('criteria.'.$index.'.label', 'Saisissez un nom de critère valide.');
 
                 return;
             }
-            $schema = $decoded;
+
+            if (array_key_exists($key, $schema)) {
+                $this->addError('criteria.'.$index.'.label', 'Ce critère est déjà présent.');
+
+                return;
+            }
+
+            $options = collect(explode(',', $criterion['options']))
+                ->map(fn (string $option): string => trim($option))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($options === []) {
+                $this->addError('criteria.'.$index.'.options', 'Indiquez au moins une valeur pour ce critère.');
+
+                return;
+            }
+
+            $schema[$key] = $options;
+            $labels[$key] = $label;
         }
+
+        $schema['__replace'] = true;
+        $schema['__labels'] = $labels;
 
         $payload = [
             'name' => trim($this->name),

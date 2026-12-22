@@ -1,15 +1,88 @@
+@php
+    $adminHeroSlides = \App\Models\HeroSlide::active()->get();
+    $usesAdminSlides = $adminHeroSlides->isNotEmpty();
+    $heroSlideCount = $usesAdminSlides ? $adminHeroSlides->count() : $homeHeroSlides->count();
+@endphp
+
 <div class="{{ $isWeddingGuestCategory ? 'max-w-[1680px] px-3 sm:px-4 lg:px-5' : 'max-w-[1440px] px-4 sm:px-6 lg:px-8' }} mx-auto py-6 space-y-5">
 
-    @if($isHomePage && $homeCollections->isNotEmpty())
+    @if($isHomePage && $activePromotions->isNotEmpty())
+        <aside aria-label="Promotions en cours"
+               x-data="{
+                   promotions: @js($activePromotions->modelKeys()),
+                   dismissed: [],
+                   init() {
+                       this.dismissed = this.promotions.filter((id) =>
+                           localStorage.getItem('promotion-banner-dismissed-' + id) === '1'
+                       );
+                   },
+                   isDismissed(id) {
+                       return this.dismissed.includes(id);
+                   },
+                   dismiss(id) {
+                       localStorage.setItem('promotion-banner-dismissed-' + id, '1');
+                       this.dismissed.push(id);
+                   },
+                   get hasVisible() {
+                       return this.promotions.some((id) => !this.dismissed.includes(id));
+                   }
+               }"
+               x-show="hasVisible"
+               class="-mx-4 -mt-6 sticky top-14 z-30 space-y-2 border-b border-amber-200 bg-[#FCF2E6]/95 px-4 py-2 shadow-sm backdrop-blur sm:-mx-6 sm:top-16 sm:px-6 lg:-mx-8 lg:px-8">
+            @foreach($activePromotions as $promotion)
+                <article id="promotion-{{ $promotion->id }}"
+                         wire:key="home-promotion-{{ $promotion->id }}"
+                         x-show="!isDismissed({{ $promotion->id }})"
+                         class="mx-auto flex max-w-[1440px] items-center gap-3">
+                    <img src="{{ asset('storage/'.ltrim($promotion->poster_path, '/')) }}"
+                         alt="Affiche {{ $promotion->title }}"
+                         loading="lazy"
+                         class="h-16 w-12 shrink-0 border border-amber-200 bg-white object-cover sm:h-20 sm:w-16">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#9A6B18] sm:text-[10px]">
+                            Offre spéciale
+                        </p>
+                        <h2 class="truncate font-serif text-sm text-stone-950 sm:text-base">
+                            {{ $promotion->title }}
+                            <span class="font-sans font-semibold text-red-700">
+                                -{{ rtrim(rtrim(number_format((float) $promotion->discount_percentage, 2, '.', ''), '0'), '.') }} %
+                            </span>
+                        </h2>
+                        <p class="text-[10px] text-stone-700 sm:text-xs">
+                            Jusqu’au {{ $promotion->ends_at->format('d/m/Y à H\hi') }}
+                        </p>
+                    </div>
+                    <div class="hidden flex-wrap gap-1.5 sm:flex">
+                        @foreach($promotion->categories as $category)
+                            <a href="{{ route('category.show', $category->slug) }}"
+                               class="border border-amber-300 px-2 py-1 text-[9px] font-medium uppercase tracking-wide text-stone-800 transition hover:border-stone-900">
+                                {{ $category->name }}
+                            </a>
+                        @endforeach
+                    </div>
+                    <button type="button"
+                            @click="dismiss({{ $promotion->id }})"
+                            aria-label="Fermer l’annonce {{ $promotion->title }}"
+                            title="Fermer cette annonce"
+                            class="inline-flex h-8 w-8 shrink-0 items-center justify-center text-lg text-stone-600 transition hover:bg-white hover:text-stone-950">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </article>
+            @endforeach
+        </aside>
+    @endif
+
+    @if($isHomePage && ($usesAdminSlides || $homeCollections->isNotEmpty() || $activePromotions->isNotEmpty()))
         @php
             $heroFallbackProduct = $homeCollections->first()?->first();
+            $firstSlide = $usesAdminSlides ? $adminHeroSlides->first() : null;
         @endphp
 
-        <section class="-mx-4 -mt-6 overflow-hidden bg-stone-900 sm:-mx-6 sm:mt-0 lg:-mx-8">
+        <section class="-mx-4 {{ $activePromotions->isNotEmpty() ? '' : '-mt-6' }} overflow-hidden bg-stone-900 sm:-mx-6 sm:mt-0 lg:-mx-8">
             <div
                 x-data="{
                     activeSlide: 0,
-                    slideCount: {{ $homeHeroSlides->count() }},
+                    slideCount: {{ $heroSlideCount }},
                     timer: null,
                     lastPointerType: null,
                     autoplayEnabled: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -51,134 +124,127 @@
                 role="region"
                 aria-label="Diaporama des nouveautés"
                 aria-roledescription="carrousel"
-                class="relative aspect-[4/5] w-full sm:aspect-[16/7] lg:aspect-[2.7/1]"
+                class="relative isolate aspect-[4/5] w-full sm:aspect-[16/9] lg:aspect-auto lg:h-[560px]"
             >
-                @forelse($homeHeroSlides as $slide)
-                    @php
-                        $heroProduct = $slide['product'];
-                        $heroImagePath = ltrim($slide['media']->file_path, '/');
-                        $heroImageUrl = \Illuminate\Support\Str::startsWith($heroImagePath, ['http://', 'https://'])
-                            ? $heroImagePath
-                            : asset('storage/'.preg_replace('#^(public/|storage/)#', '', $heroImagePath));
-                    @endphp
-                    <div
-                        x-show="activeSlide === {{ $loop->index }}"
-                        x-transition.opacity.duration.700ms
-                        :aria-hidden="activeSlide !== {{ $loop->index }}"
-                        role="group"
-                        aria-roledescription="diapositive"
-                        aria-label="Diapositive {{ $loop->iteration }} sur {{ $homeHeroSlides->count() }} : {{ $heroProduct->name }}"
-                        @if(! $loop->first) style="display: none;" @endif
-                        class="absolute inset-0"
-                    >
-                        <img src="{{ $heroImageUrl }}" alt="{{ $heroProduct->name }}"
-                             @if($loop->first) fetchpriority="high" @else loading="lazy" @endif
-                             class="h-full w-full object-cover object-center lg:object-contain">
+                @if($usesAdminSlides)
+                    @foreach($adminHeroSlides as $slide)
+                        @php
+                            $slideTitle = $slide->title ?: 'Nouveautés';
+                            $slideSubtitle = $slide->subtitle ?: 'Une robe pour les grands moments. Découvrez nos nouvelles créations de mariage, cérémonie et soirée.';
+                            $slideButtonText = $slide->button_text ?: 'Découvrir la collection';
+                            $slideButtonUrl = $slide->button_url ?: '#collections';
+                        @endphp
+                        <div
+                            wire:key="hero-slide-{{ $slide->id }}"
+                            x-show="activeSlide === {{ $loop->index }}"
+                            x-transition.opacity.duration.700ms
+                            :aria-hidden="activeSlide !== {{ $loop->index }}"
+                            role="group"
+                            aria-roledescription="diapositive"
+                            aria-label="Diapositive {{ $loop->iteration }} sur {{ $heroSlideCount }} : {{ $slideTitle }}"
+                            @if(! $loop->first) style="display: none;" @endif
+                            class="absolute inset-0 z-0 overflow-hidden"
+                        >
+                            <img src="{{ $slide->image_url }}"
+                                 alt="{{ $slideTitle }}"
+                                 @if($loop->first) fetchpriority="high" @else loading="lazy" @endif
+                                 class="h-full w-full object-cover object-[50%_20%]">
+                            <div class="absolute inset-0 z-10 bg-gradient-to-t from-black/75 via-black/30 to-black/15"></div>
+                            <div class="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-3 px-6 pb-10 text-center text-white sm:px-10 sm:pb-12">
+                                <p class="text-[10px] uppercase tracking-[0.22em] text-white/85">Élégance Noce · Nouvelle collection</p>
+                                <h1 class="font-serif text-4xl leading-tight tracking-[0.06em] sm:text-5xl lg:text-6xl">{{ $slideTitle }}</h1>
+                                <p class="max-w-xl text-sm text-white/90 sm:text-base">{{ $slideSubtitle }}</p>
+                                @if(filled($slideButtonText))
+                                    <a href="{{ $slideButtonUrl }}"
+                                       class="inline-flex items-center gap-2 border border-white/85 bg-stone-950/75 px-5 py-2.5 text-[11px] font-medium uppercase tracking-[0.16em] text-white transition hover:bg-white hover:text-stone-950">
+                                        {{ $slideButtonText }}
+                                    </a>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                @else
+                    @forelse($homeHeroSlides as $slide)
+                        @php
+                            $heroProduct = $slide['product'];
+                            $heroImagePath = ltrim($slide['media']->file_path, '/');
+                            $heroImageUrl = \Illuminate\Support\Str::startsWith($heroImagePath, ['http://', 'https://'])
+                                ? $heroImagePath
+                                : asset('storage/'.preg_replace('#^(public/|storage/)#', '', $heroImagePath));
+                        @endphp
+                        <div
+                            x-show="activeSlide === {{ $loop->index }}"
+                            x-transition.opacity.duration.700ms
+                            :aria-hidden="activeSlide !== {{ $loop->index }}"
+                            role="group"
+                            aria-roledescription="diapositive"
+                            aria-label="Diapositive {{ $loop->iteration }} sur {{ $heroSlideCount }} : {{ $heroProduct->name }}"
+                            @if(! $loop->first) style="display: none;" @endif
+                            class="absolute inset-0 z-0 overflow-hidden"
+                        >
+                            <img src="{{ $heroImageUrl }}"
+                                 alt="{{ $heroProduct->name }}"
+                                 @if($loop->first) fetchpriority="high" @else loading="lazy" @endif
+                                 class="h-full w-full object-cover object-[50%_20%]">
+                        </div>
+                    @empty
+                        <div class="absolute inset-0 flex items-center justify-center bg-[#FCF2E6] px-6 text-center font-serif text-2xl text-stone-800">
+                            {{ $heroFallbackProduct?->name ?? 'Élégance Noce' }}
+                        </div>
+                    @endforelse
+
+                    <div class="absolute inset-0 z-10 bg-gradient-to-t from-black/75 via-black/30 to-black/15"></div>
+
+                    <div class="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-3 px-6 pb-10 text-center text-white sm:px-10 sm:pb-12">
+                        <p class="text-[10px] uppercase tracking-[0.22em] text-white/85">Élégance Noce · Nouvelle collection</p>
+                        <h1 class="font-serif text-4xl leading-tight tracking-[0.06em] sm:text-5xl lg:text-6xl">Nouveautés</h1>
+                        <p class="max-w-xl text-sm text-white/90 sm:text-base">Une robe pour les grands moments. Découvrez nos nouvelles créations de mariage, cérémonie et soirée.</p>
+                        <a href="#collections"
+                           class="inline-flex items-center gap-2 border border-white/85 bg-stone-950/75 px-5 py-2.5 text-[11px] font-medium uppercase tracking-[0.16em] text-white transition hover:bg-white hover:text-stone-950">
+                            Découvrir la collection
+                        </a>
                     </div>
-                @empty
-                    <div class="absolute inset-0 flex items-center justify-center bg-[#FCF2E6] px-6 text-center font-serif text-2xl text-stone-800">
-                        {{ $heroFallbackProduct?->name ?? 'Élégance Noce' }}
-                    </div>
-                @endforelse
-                <div class="absolute inset-0 bg-gradient-to-t from-stone-950/85 via-stone-950/20 to-transparent"></div>
-                <div class="absolute inset-x-0 bottom-0 z-10 flex flex-col items-start gap-3 px-6 pb-7 pr-16 text-white sm:px-10 sm:pb-10 sm:pr-20 lg:px-16 lg:pb-14">
-                    <p class="text-[10px] uppercase tracking-[0.2em] text-white/85">Élégance Noce · Nouvelle collection</p>
-                    <h1 class="font-serif text-4xl leading-tight sm:text-5xl lg:text-6xl">Nouveautés</h1>
-                    <p class="max-w-xl text-sm text-white/90 sm:text-base">Une robe pour les grands moments. Découvrez nos nouvelles créations de mariage, cérémonie et soirée.</p>
-                    <a href="#collections"
-                       class="inline-flex items-center gap-2 border border-white/80 px-4 py-2.5 text-[11px] font-medium uppercase tracking-[0.12em] transition hover:bg-white hover:text-stone-900">
-                        Explorer les collections
-                        <span aria-hidden="true">&rarr;</span>
-                    </a>
-                </div>
-                @if($homeHeroSlides->count() > 1)
+                @endif
+
+                @if($heroSlideCount > 1)
                     <button type="button" @click="previous()" aria-label="Diapositive précédente"
-                            class="absolute left-3 top-1/2 z-20 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-stone-900 shadow transition hover:bg-white sm:left-5 sm:h-11 sm:w-11">
+                            class="absolute left-3 top-1/2 z-30 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-stone-900 shadow transition hover:bg-white sm:left-5 sm:h-11 sm:w-11">
                         <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/>
                         </svg>
                     </button>
                     <button type="button" @click="next()" aria-label="Diapositive suivante"
-                            class="absolute right-3 top-1/2 z-20 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-stone-900 shadow transition hover:bg-white sm:right-5 sm:h-11 sm:w-11">
+                            class="absolute right-3 top-1/2 z-30 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-stone-900 shadow transition hover:bg-white sm:right-5 sm:h-11 sm:w-11">
                         <svg aria-hidden="true" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/>
                         </svg>
                     </button>
-                    <div class="absolute bottom-4 right-4 z-20 flex items-center gap-2 sm:bottom-6 sm:right-6">
-                        @foreach($homeHeroSlides as $slide)
+                    <div class="absolute bottom-4 right-4 z-30 flex items-center gap-2 sm:bottom-6 sm:right-6">
+                        @for($i = 0; $i < $heroSlideCount; $i++)
                             <button type="button"
-                                    @click="select({{ $loop->index }})"
-                                    :aria-pressed="activeSlide === {{ $loop->index }}"
-                                    aria-label="Afficher la photo {{ $loop->iteration }}"
+                                    @click="select({{ $i }})"
+                                    :aria-pressed="activeSlide === {{ $i }}"
+                                    aria-label="Afficher la photo {{ $i + 1 }}"
                                     class="h-2.5 w-2.5 rounded-full border border-white transition"
-                                    :class="activeSlide === {{ $loop->index }} ? 'bg-white' : 'bg-white/35'">
+                                    :class="activeSlide === {{ $i }} ? 'bg-white' : 'bg-white/35'">
                             </button>
-                        @endforeach
+                        @endfor
                     </div>
                 @endif
             </div>
         </section>
 
-        <section id="collections" class="space-y-4">
-            <div class="flex flex-wrap items-end justify-between gap-2">
-                <h2 class="font-serif text-xl text-stone-950 sm:text-2xl">Explorer nos collections</h2>
-                <p class="text-xs text-stone-500">Les dernières créations, classées par occasion.</p>
-            </div>
-            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
-                @foreach($categories as $category)
-                    @php
-                        $collectionProducts = $homeCollections->get($category->id);
-                        $collectionProduct = $collectionProducts?->first();
-                        $collectionMedia = $collectionProduct?->media->firstWhere('is_primary', true)
-                            ?? $collectionProduct?->media->first();
-                        $collectionImageUrl = null;
-
-                        if ($collectionMedia && filled($collectionMedia->file_path)) {
-                            $collectionImagePath = ltrim($collectionMedia->file_path, '/');
-                            $collectionImageUrl = \Illuminate\Support\Str::startsWith($collectionImagePath, ['http://', 'https://'])
-                                ? $collectionImagePath
-                                : asset('storage/'.preg_replace('#^(public/|storage/)#', '', $collectionImagePath));
-                        }
-                    @endphp
-
-                    @if($collectionProduct)
-                        <a href="{{ route('category.show', $category->slug) }}"
-                           class="group block overflow-hidden border border-stone-200/80 bg-white">
-                            <div class="aspect-[4/5] overflow-hidden bg-[#FCF2E6]">
-                                @if($collectionImageUrl)
-                                    <img src="{{ $collectionImageUrl }}" alt="{{ $category->name }}"
-                                         loading="lazy"
-                                         class="h-full w-full object-cover transition duration-500 group-hover:scale-105">
-                                @else
-                                    <div class="flex h-full items-center justify-center px-3 text-center font-serif text-lg text-stone-700">
-                                        {{ $category->name }}
-                                    </div>
-                                @endif
-                            </div>
-                            <span class="block px-2 py-2 text-center text-[10px] font-medium uppercase tracking-[0.1em] text-stone-700 sm:text-xs">
-                                {{ $category->name }}
-                            </span>
-                        </a>
-                    @endif
-                @endforeach
-            </div>
+        <section id="collections" class="border-y border-stone-100 py-5 sm:py-6">
+            <header class="mx-auto max-w-4xl space-y-1.5 text-center">
+                <p class="text-[10px] uppercase tracking-[0.22em] text-[#C5A059]">La sélection Élégance Noce</p>
+                <h2 class="font-sans text-xl font-light uppercase tracking-[0.14em] text-stone-900 sm:text-2xl">
+                    Tendances pour {{ now()->year }}
+                </h2>
+                <p class="mx-auto max-w-3xl text-xs leading-5 text-stone-600 sm:text-sm">
+                    Des créations raffinées pour vos plus beaux moments, du mariage aux soirées de cérémonie.
+                </p>
+            </header>
         </section>
-    @endif
-
-    {{-- Bandeau pills de catégories --}}
-    @if(! $isHomePage && ! $isWeddingGuestCategory)
-        <div class="flex items-center gap-2 overflow-x-auto border-b border-stone-200 pb-2 text-xs">
-            <a href="{{ route('home') }}"
-               class="whitespace-nowrap rounded-full border px-3.5 py-1.5 transition {{ is_null($activeCategory) ? 'border-[#1A1A1A] bg-[#1A1A1A] text-white' : 'border-stone-300 bg-white text-stone-700 hover:border-[#C5A059]' }}">
-                Tout voir
-            </a>
-            @foreach($categories as $cat)
-                <a href="{{ route('category.show', $cat->slug) }}"
-                   class="whitespace-nowrap rounded-full border px-3.5 py-1.5 transition {{ $activeCategory?->id === $cat->id ? 'border-[#C5A059] bg-[#C5A059] font-medium text-white' : 'border-stone-300 bg-white text-stone-700 hover:border-[#C5A059]' }}">
-                    {{ $cat->name }}
-                </a>
-            @endforeach
-        </div>
     @endif
 
     @if(! $isHomePage)
@@ -206,6 +272,11 @@
                     <option value="newest">Nouveautés</option>
                     <option value="price_asc">Prix croissant</option>
                     <option value="price_desc">Prix décroissant</option>
+                    @foreach($sortCriteria as $criterionKey => $options)
+                        <option value="criteria:{{ $criterionKey }}">
+                            Ordre : {{ $activeCategory?->filterLabelFor($criterionKey) ?? \App\Models\Category::filterLabel($criterionKey) }}
+                        </option>
+                    @endforeach
                 </select>
             </div>
         </div>
@@ -295,7 +366,7 @@
                         @if($options !== [] && ! ($isWeddingGuestCategory && in_array($filterKey, ['public', 'expedition'], true)))
                             <div class="space-y-2 border-t border-stone-100 pt-4 sm:border-t-0 sm:pt-0">
                                 <p class="font-semibold uppercase tracking-wider text-stone-700">
-                                    {{ \App\Models\Category::filterLabel($filterKey) }}
+                                    {{ $activeCategory?->filterLabelFor($filterKey) ?? \App\Models\Category::filterLabel($filterKey) }}
                                 </p>
                                 <div class="max-h-40 space-y-1 overflow-y-auto">
                                     @foreach($options as $option)
@@ -327,10 +398,10 @@
                     @php $categoryProducts = $homeCollections->get($category->id, collect()); @endphp
 
                     @if($categoryProducts->isNotEmpty())
-                        <section wire:key="home-collection-{{ $category->id }}" class="space-y-4">
-                            <div class="flex flex-wrap items-end justify-between gap-3 border-b border-stone-200 pb-2">
+                        <section wire:key="home-collection-{{ $category->id }}" class="scroll-mt-24 space-y-4">
+                            <div class="relative flex flex-col items-center gap-1.5 border-b border-stone-200 pb-3 text-center">
                                 <h2 id="home-collection-heading-{{ $category->id }}"
-                                    class="font-serif text-xl uppercase tracking-[0.08em] text-stone-900 sm:text-2xl">
+                                    class="font-serif text-xl uppercase tracking-[0.1em] text-stone-900 sm:text-2xl">
                                     {{ $category->name }}
                                 </h2>
                                 <a href="{{ route('category.show', $category->slug) }}"

@@ -40,6 +40,8 @@ class SettingsManager extends Component
 
     public string $showroomAddress = '';
 
+    public bool $allowAccountDeletion = true;
+
     public function mount(): void
     {
         $this->adminName = (string) auth()->user()->name;
@@ -51,6 +53,10 @@ class SettingsManager extends Component
         $this->backgroundColor = (string) Setting::get('background_color', '#FAF8F5');
         $this->whatsappNumber = (string) Setting::get('whatsapp_number', '');
         $this->showroomAddress = (string) Setting::get('showroom_address', '');
+        $this->allowAccountDeletion = filter_var(
+            Setting::get('allow_account_deletion', true),
+            FILTER_VALIDATE_BOOLEAN
+        );
     }
 
     public function saveProfile(): void
@@ -120,6 +126,7 @@ class SettingsManager extends Component
             'backgroundColor' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'whatsappNumber' => ['nullable', 'string', 'max:40'],
             'showroomAddress' => ['nullable', 'string', 'max:255'],
+            'allowAccountDeletion' => ['boolean'],
         ], [
             'siteName.required' => 'Le nom du site est obligatoire.',
             'currency.required' => 'La devise est obligatoire.',
@@ -135,6 +142,7 @@ class SettingsManager extends Component
             'background_color' => ['value' => $this->backgroundColor, 'group' => 'theme', 'type' => 'color'],
             'whatsapp_number' => ['value' => trim($this->whatsappNumber), 'group' => 'contact', 'type' => 'text'],
             'showroom_address' => ['value' => trim($this->showroomAddress), 'group' => 'contact', 'type' => 'text'],
+            'allow_account_deletion' => ['value' => $this->allowAccountDeletion ? '1' : '0', 'group' => 'clients', 'type' => 'boolean'],
         ];
 
         foreach ($settings as $key => $attributes) {

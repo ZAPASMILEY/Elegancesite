@@ -132,11 +132,11 @@ class ProductDetail extends Component
 
     public function getUnitPriceProperty(): float
     {
-        if ($this->transactionType === 'rent' && ! is_null($this->product->price_rent)) {
-            return (float) $this->product->price_rent;
-        }
+        $transactionType = $this->transactionType === 'rent' && ! is_null($this->product->price_rent)
+            ? 'rent'
+            : 'sale';
 
-        return (float) ($this->product->price_sale ?? 0);
+        return $this->product->priceFor($transactionType) ?? 0;
     }
 
     public function getDepositTotalProperty(): float
@@ -225,6 +225,7 @@ class ProductDetail extends Component
         }
 
         $this->validate($rules);
+        $this->refreshPromotionPricing();
 
         DB::transaction(function () {
             $order = Order::create([
@@ -372,6 +373,7 @@ class ProductDetail extends Component
             ]);
         }
 
+        $this->refreshPromotionPricing();
         $cart = session()->get('cart', []);
         $key = md5(implode('|', [
             $this->product->id,
@@ -397,6 +399,8 @@ class ProductDetail extends Component
                 'rental_end_date' => $this->transactionType === 'rent' ? $this->rentalEndDate : null,
                 'quantity' => max(1, $this->quantity),
                 'unit_price' => $this->unitPrice,
+                'regular_unit_price' => $this->product->basePriceFor($this->transactionType) ?? $this->unitPrice,
+                'promotion_percentage' => $this->product->currentPromotion()?->discount_percentage,
                 'deposit_amount' => $this->transactionType === 'rent' ? (float) ($this->product->deposit_amount ?? 0) : 0,
             ];
         }
@@ -408,6 +412,8 @@ class ProductDetail extends Component
 
     public function render()
     {
+        $this->refreshPromotionPricing();
+
         $storeReviews = StoreReview::query()
             ->where('is_approved', true)
             ->latest()
@@ -437,6 +443,13 @@ class ProductDetail extends Component
             'selectedImage' => $selectedImage,
             'specifications' => $this->productSpecifications(),
         ]);
+    }
+
+    private function refreshPromotionPricing(): void
+    {
+        $this->product = Product::query()
+            ->with(['category.activePromotions', 'media'])
+            ->findOrFail($this->product->id);
     }
 
     private function mediaUrl(string $path): string
@@ -525,12 +538,6 @@ class ProductDetail extends Component
         if (auth()->user()->is_admin) {
             $this->addError('auth', "Les comptes administrateurs ne peuvent pas {$actionLabel}.");
             abort(403, 'Espace réservé aux comptes clients.');
-        }
-
-        if (! auth()->user()->hasVerifiedEmail()) {
-            $this->redirectRoute('verification.notice', navigate: false);
-
-            return false;
         }
 
         return true;

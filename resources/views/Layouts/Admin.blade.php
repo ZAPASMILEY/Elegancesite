@@ -47,6 +47,15 @@
                class="block px-3.5 py-2.5 rounded transition {{ request()->routeIs('admin.products') ? 'bg-[#C5A059] text-[#1A1A1A] font-semibold' : 'text-stone-300 hover:bg-white/10 hover:text-white' }}">
                 Produits &amp; Médias
             </a>
+            <a href="{{ route('admin.promotions') }}"
+               class="block px-3.5 py-2.5 rounded transition {{ request()->routeIs('admin.promotions') ? 'bg-[#C5A059] text-[#1A1A1A] font-semibold' : 'text-stone-300 hover:bg-white/10 hover:text-white' }}">
+                Promotions
+            </a>
+            <a href="{{ route('admin.hero-slides') }}"
+   class="... {{ request()->routeIs('admin.hero-slides') ? 'bg-[#C5A059] text-stone-950' : 'text-stone-200 hover:bg-white/10' }}">
+    Diaporama Hero
+</a>
+
             <a href="{{ route('admin.orders') }}"
                class="block px-3.5 py-2.5 rounded transition {{ request()->routeIs('admin.orders') ? 'bg-[#C5A059] text-[#1A1A1A] font-semibold' : 'text-stone-300 hover:bg-white/10 hover:text-white' }}">
                 Commandes &amp; RDV

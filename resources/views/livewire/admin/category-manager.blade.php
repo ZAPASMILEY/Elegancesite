@@ -51,12 +51,42 @@
                 </div>
             </div>
 
-            <div class="space-y-1">
-                <label class="block text-[11px] uppercase tracking-wider text-stone-600">Filtres JSON (optionnel)</label>
-                <textarea wire:model="filter_schema_json" rows="4"
-                          placeholder='{"couleur":["Ivoire","Blanc"],"coupe":["Sirène","Princesse"]}'
-                          class="w-full border border-stone-200 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#C5A059]"></textarea>
-                @error('filter_schema_json') <p class="text-[11px] text-red-600">{{ $message }}</p> @enderror
+            <section class="space-y-3 border-t border-stone-100 pt-4">
+                <div>
+                    <h3 class="text-[11px] font-semibold uppercase tracking-wider text-stone-700">Critères des articles</h3>
+                    <p class="mt-1 text-[10px] leading-4 text-stone-500">
+                        Ajoutez les critères et leurs valeurs séparées par des virgules. L’ordre des valeurs définit aussi leur ordre de tri.
+                    </p>
+                </div>
+
+                @foreach($criteria as $index => $criterion)
+                    <div wire:key="category-criterion-{{ $index }}" class="space-y-2 border border-stone-200 p-3">
+                        <div class="flex items-start gap-2">
+                            <div class="min-w-0 flex-1 space-y-2">
+                                <input type="hidden" wire:model="criteria.{{ $index }}.key">
+                                <input type="text" wire:model="criteria.{{ $index }}.label"
+                                       placeholder="Nom du critère, ex. Silhouette"
+                                       class="w-full border border-stone-200 px-3 py-2 text-xs focus:border-[#C5A059] focus:outline-none">
+                                @error('criteria.'.$index.'.label') <p class="text-[11px] text-red-600">{{ $message }}</p> @enderror
+                                <textarea wire:model="criteria.{{ $index }}.options" rows="2"
+                                          placeholder="Valeurs, ex. Trapèze, Sirène, Princesse"
+                                          class="w-full border border-stone-200 px-3 py-2 text-xs focus:border-[#C5A059] focus:outline-none"></textarea>
+                                @error('criteria.'.$index.'.options') <p class="text-[11px] text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                            <button type="button" wire:click="removeCriterion({{ $index }})"
+                                    aria-label="Supprimer le critère {{ $criterion['label'] ?: $index + 1 }}"
+                                    class="px-2 py-1 text-xs text-red-600 hover:underline">
+                                Supprimer
+                            </button>
+                        </div>
+                    </div>
+                @endforeach
+
+                @error('criteria') <p class="text-[11px] text-red-600">{{ $message }}</p> @enderror
+                <button type="button" wire:click="addCriterion"
+                        class="w-full border border-dashed border-stone-300 px-3 py-2 text-xs text-stone-700 transition hover:border-[#C5A059] hover:text-stone-950">
+                    + Ajouter un critère
+                </button>
             </div>
 
             <button type="submit"

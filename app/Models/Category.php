@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
@@ -41,14 +42,29 @@ class Category extends Model
         return $this->hasMany(Product::class);
     }
 
+    public function promotions(): BelongsToMany
+    {
+        return $this->belongsToMany(Promotion::class, 'category_promotion');
+    }
+
+    public function activePromotions(): BelongsToMany
+    {
+        return $this->promotions()
+            ->where('promotions.is_active', true)
+            ->where('promotions.starts_at', '<=', now())
+            ->where('promotions.ends_at', '>=', now())
+            ->orderBy('promotions.id');
+    }
+
     /**
      * @return array<string, array<int, string>>
      */
     public function availableFilterSchema(): array
     {
-        $schema = config('catalog_filters.categories.'.$this->slug, []);
-        $schema = is_array($schema) ? $schema : [];
         $storedSchema = is_array($this->filter_schema) ? $this->filter_schema : [];
+        $replaceDefaults = ($storedSchema['__replace'] ?? false) === true;
+        $schema = $replaceDefaults ? [] : config('catalog_filters.categories.'.$this->slug, []);
+        $schema = is_array($schema) ? $schema : [];
 
         foreach ($storedSchema as $key => $options) {
             if (! is_string($key) || ! preg_match('/^[a-z][a-z0-9_]*$/', $key) || ! is_array($options)) {
@@ -60,7 +76,7 @@ class Category extends Model
                 static fn (mixed $option): bool => is_string($option) && trim($option) !== ''
             );
             $defaultOptions = is_array($schema[$key] ?? null) ? $schema[$key] : [];
-            $schema[$key] = array_values(array_unique([...$defaultOptions, ...$storedOptions]));
+            $schema[$key] = array_values(array_unique([...$storedOptions, ...$defaultOptions]));
         }
 
         return $schema;
@@ -69,5 +85,17 @@ class Category extends Model
     public static function filterLabel(string $key): string
     {
         return config('catalog_filters.labels.'.$key, Str::headline($key));
+    }
+
+    public function filterLabelFor(string $key): string
+    {
+        $labels = is_array($this->filter_schema)
+            ? ($this->filter_schema['__labels'] ?? [])
+            : [];
+        $label = is_array($labels) ? ($labels[$key] ?? null) : null;
+
+        return is_string($label) && trim($label) !== ''
+            ? $label
+            : self::filterLabel($key);
     }
 }

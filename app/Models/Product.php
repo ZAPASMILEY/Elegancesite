@@ -45,6 +45,38 @@ class Product extends Model
         return $this->belongsTo(Category::class);
     }
 
+    public function currentPromotion(): ?Promotion
+    {
+        return $this->category?->activePromotions->first();
+    }
+
+    public function basePriceFor(string $transactionType): ?float
+    {
+        $basePrice = $transactionType === 'rent' ? $this->price_rent : $this->price_sale;
+
+        return $basePrice === null ? null : (float) $basePrice;
+    }
+
+    public function priceFor(string $transactionType): ?float
+    {
+        $basePrice = $this->basePriceFor($transactionType);
+
+        if ($basePrice === null) {
+            return null;
+        }
+
+        $promotion = $this->currentPromotion();
+
+        if ($promotion === null) {
+            return $basePrice;
+        }
+
+        return round(
+            $basePrice * (100 - (float) $promotion->discount_percentage) / 100,
+            2
+        );
+    }
+
     public function media(): HasMany
     {
         return $this->hasMany(ProductMedia::class)->orderBy('sort_order');

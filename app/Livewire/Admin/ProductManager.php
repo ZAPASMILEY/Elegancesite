@@ -485,6 +485,9 @@ class ProductManager extends Component
     public function render()
     {
         $mediaColumn = $this->resolveMediaPathColumn();
+        $formCategory = $this->category_id !== null
+            ? Category::find($this->category_id)
+            : null;
 
         $products = Product::query()
             ->with(['category', 'media'])
@@ -504,9 +507,8 @@ class ProductManager extends Component
         return view('livewire.admin.product-manager', [
             'products' => $products,
             'categories' => Category::query()->orderBy('sort_order')->get(),
-            'formFilterSchema' => $this->category_id
-                ? (Category::find($this->category_id)?->availableFilterSchema() ?? [])
-                : [],
+            'formCategory' => $formCategory,
+            'formFilterSchema' => $formCategory?->availableFilterSchema() ?? [],
             'mediaColumn' => $mediaColumn,
             'currency' => (string) Setting::get('currency', 'FCFA'),
         ]);

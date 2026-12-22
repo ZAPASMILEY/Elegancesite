@@ -63,9 +63,50 @@
                     {{ $product->category?->name ?? 'Collection' }}
                 </p>
                 <h1 class="font-serif text-3xl text-stone-950 mt-1">{{ $product->name }}</h1>
-                <p class="text-lg font-semibold text-stone-900 mt-2">
-                    {{ number_format($this->unitPrice, 0, ',', ' ') }} {{ $currency }}
-                </p>
+                @php
+                    $displayType = $transactionType === 'rent' && ! is_null($product->price_rent) ? 'rent' : 'sale';
+                    $regularPrice = $product->basePriceFor($displayType);
+                    $promotion = $product->currentPromotion();
+                @endphp
+                <div class="mt-2 flex flex-wrap items-baseline gap-2">
+                    @if($promotion && $regularPrice !== null && $this->unitPrice < $regularPrice)
+                        <span class="text-sm text-stone-400 line-through">
+                            {{ number_format($regularPrice, 0, ',', ' ') }} {{ $currency }}
+                        </span>
+                    @endif
+                    <p class="text-lg font-semibold text-stone-900">
+                        {{ number_format($this->unitPrice, 0, ',', ' ') }} {{ $currency }}
+                    </p>
+                    @if($promotion && $regularPrice !== null && $this->unitPrice < $regularPrice)
+                        <span class="bg-red-700 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-white">
+                            -{{ rtrim(rtrim(number_format((float) $promotion->discount_percentage, 2, '.', ''), '0'), '.') }} %
+                        </span>
+                    @endif
+                </div>
+                @if($enableSale && $enableRental
+                    && $product->is_available_sale && ! is_null($product->price_sale)
+                    && $product->is_available_rent && ! is_null($product->price_rent))
+                    <div class="mt-4 grid grid-cols-2 gap-2">
+                        <button type="button" wire:click="$set('transactionType', 'sale')"
+                                aria-pressed="{{ $transactionType === 'sale' ? 'true' : 'false' }}"
+                                @class([
+                                    'border px-3 py-2 text-xs font-medium uppercase tracking-wider transition',
+                                    'border-stone-950 bg-stone-950 text-white' => $transactionType === 'sale',
+                                    'border-stone-300 text-stone-700 hover:border-stone-500' => $transactionType !== 'sale',
+                                ])>
+                            Vente
+                        </button>
+                        <button type="button" wire:click="$set('transactionType', 'rent')"
+                                aria-pressed="{{ $transactionType === 'rent' ? 'true' : 'false' }}"
+                                @class([
+                                    'border px-3 py-2 text-xs font-medium uppercase tracking-wider transition',
+                                    'border-stone-950 bg-stone-950 text-white' => $transactionType === 'rent',
+                                    'border-stone-300 text-stone-700 hover:border-stone-500' => $transactionType !== 'rent',
+                                ])>
+                            Location
+                        </button>
+                    </div>
+                @endif
             </div>
 
             @if($specifications !== [])

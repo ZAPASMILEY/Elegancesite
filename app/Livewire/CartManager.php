@@ -38,7 +38,37 @@ class CartManager extends Component
     #[On('cart-updated')]
     public function loadCart(): void
     {
-        $this->items = array_values(session()->get('cart', []));
+        $cart = session()->get('cart', []);
+        $productIds = collect($cart)
+            ->pluck('product_id')
+            ->filter()
+            ->unique()
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+        $products = Product::query()
+            ->with('category.activePromotions')
+            ->whereIn('id', $productIds)
+            ->get()
+            ->keyBy('id');
+
+        foreach ($cart as &$item) {
+            $product = $products->get((int) ($item['product_id'] ?? 0));
+            if (! $product) {
+                continue;
+            }
+
+            $transactionType = ($item['transaction_type'] ?? 'sale') === 'rent' ? 'rent' : 'sale';
+            $price = $product->priceFor($transactionType);
+            if ($price !== null) {
+                $item['unit_price'] = $price;
+                $item['regular_unit_price'] = $product->basePriceFor($transactionType);
+                $item['promotion_percentage'] = $product->currentPromotion()?->discount_percentage;
+            }
+        }
+        unset($item);
+
+        session()->put('cart', $cart);
+        $this->items = array_values($cart);
     }
 
     public function incrementQty(string $key): void
@@ -146,6 +176,8 @@ class CartManager extends Component
 
     public function checkout()
     {
+        $this->loadCart();
+
         if (empty($this->items)) {
             return;
         }
@@ -230,12 +262,6 @@ class CartManager extends Component
         if (auth()->user()->is_admin) {
             $this->addError('auth', 'Les comptes administrateurs ne peuvent pas passer de commande.');
             abort(403, 'Espace réservé aux comptes clients.');
-        }
-
-        if (! auth()->user()->hasVerifiedEmail()) {
-            $this->redirectRoute('verification.notice', navigate: false);
-
-            return false;
         }
 
         return true;

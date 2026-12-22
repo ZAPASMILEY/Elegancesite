@@ -63,8 +63,18 @@
                                     <span>Couleur : {{ $item['selected_color'] }}</span>
                                 @endif
                             </div>
-                            <div class="text-xs font-semibold text-stone-800">
-                                {{ number_format((float) $item['unit_price'], 0, ',', ' ') }} {{$currency }}
+                            <div class="flex flex-wrap items-baseline gap-2 text-xs font-semibold text-stone-800">
+                                @if(isset($item['regular_unit_price']) && (float) $item['regular_unit_price'] > (float) $item['unit_price'])
+                                    <span class="text-[11px] font-normal text-stone-400 line-through">
+                                        {{ number_format((float) $item['regular_unit_price'], 0, ',', ' ') }} {{ $currency }}
+                                    </span>
+                                @endif
+                                <span>{{ number_format((float) $item['unit_price'], 0, ',', ' ') }} {{ $currency }}</span>
+                                @if(! empty($item['promotion_percentage']))
+                                    <span class="text-[10px] font-medium text-red-700">
+                                        -{{ rtrim(rtrim(number_format((float) $item['promotion_percentage'], 2, '.', ''), '0'), '.') }} %
+                                    </span>
+                                @endif
                             </div>
                         </div>
 

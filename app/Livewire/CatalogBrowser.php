@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductMedia;
+use App\Models\Promotion;
 use App\Models\Setting;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -113,6 +114,7 @@ class CatalogBrowser extends Component
         $categorySlug = $activeCategory?->slug ?? '';
 
         $filterSchema = [];
+        $categoryCriteria = $activeCategory?->availableFilterSchema() ?? [];
         $schemaCategories = $activeCategory ? collect([$activeCategory]) : $categories;
         foreach ($schemaCategories as $category) {
             foreach ($category->availableFilterSchema() as $key => $options) {
@@ -166,7 +168,7 @@ class CatalogBrowser extends Component
         }
 
         $query = Product::query()
-            ->with(['category', 'media'])
+            ->with(['category.activePromotions', 'media'])
             ->where('is_active', true)
             ->when($activeCategory, fn ($q) => $q->where('category_id', $activeCategory->id))
             ->when(filled($this->search), function ($q) {
@@ -242,17 +244,42 @@ class CatalogBrowser extends Component
             });
         }
 
-        $productsCollection = (match ($this->sort) {
-            'price_asc' => $productsCollection->sortBy(fn (Product $p) => $p->price_sale ?? $p->price_rent ?? PHP_INT_MAX),
-            'price_desc' => $productsCollection->sortByDesc(fn (Product $p) => $p->price_sale ?? $p->price_rent ?? 0),
-            'newest' => $productsCollection->sortByDesc('created_at'),
-            default => $productsCollection->sortByDesc('is_featured')->sortByDesc('created_at'),
-        })->values();
+        $sortCriteria = array_filter(
+            $categoryCriteria,
+            static fn (array $options): bool => $options !== []
+        );
+        $criterionKey = str_starts_with($this->sort, 'criteria:')
+            ? substr($this->sort, strlen('criteria:'))
+            : null;
+
+        if ($criterionKey !== null && array_key_exists($criterionKey, $sortCriteria)) {
+            $productsCollection = $this->sortProductsByCriterion(
+                $productsCollection,
+                $criterionKey,
+                $sortCriteria[$criterionKey]
+            );
+        } else {
+            $productsCollection = match ($this->sort) {
+                'price_asc' => $productsCollection->sortBy(fn (Product $p) => $p->price_sale ?? $p->price_rent ?? PHP_INT_MAX),
+                'price_desc' => $productsCollection->sortByDesc(fn (Product $p) => $p->price_sale ?? $p->price_rent ?? 0),
+                'newest' => $productsCollection->sortByDesc('created_at'),
+                default => $productsCollection->sortByDesc('is_featured')->sortByDesc('created_at'),
+            };
+        }
+
+        $productsCollection = $productsCollection->values();
 
         $homeCollections = collect();
+        $activePromotions = collect();
         /** @var Collection<int, array{product: Product, media: ProductMedia}> $homeHeroSlides */
         $homeHeroSlides = collect();
         if ($activeCategory === null && blank($this->search)) {
+            $activePromotions = Promotion::query()
+                ->active()
+                ->whereIn('distribution_channel', [Promotion::CHANNEL_SITE, Promotion::CHANNEL_BOTH])
+                ->with('categories')
+                ->orderBy('ends_at')
+                ->get();
             $activeCategoryIds = $categories->modelKeys();
             $activeHomeProducts = $productsCollection
                 ->sortByDesc('created_at')
@@ -301,6 +328,8 @@ class CatalogBrowser extends Component
             ),
             'homeCollections' => $homeCollections,
             'homeHeroSlides' => $homeHeroSlides,
+            'activePromotions' => $activePromotions,
+            'sortCriteria' => $sortCriteria,
             'availableSizes' => $categorySlug === 'invitees-mariage'
                 ? $availableSizes->filter()->unique()->values()
                 : $availableSizes->filter()->unique()->sort()->values(),
@@ -317,5 +346,40 @@ class CatalogBrowser extends Component
             'isWeddingGuestCategory' => $categorySlug === 'invitees-mariage',
             'currency' => Setting::get('currency', 'FCFA'),
         ]);
+    }
+
+    /**
+     * @param  Collection<int, Product>  $products
+     * @param  array<int, string>  $options
+     * @return Collection<int, Product>
+     */
+    private function sortProductsByCriterion(Collection $products, string $key, array $options): Collection
+    {
+        $optionOrder = array_flip($options);
+
+        return $products->sortBy(function (Product $product) use ($key, $optionOrder): string {
+            $attributes = is_array($product->attributes) ? $product->attributes : [];
+            $value = $attributes[$key] ?? null;
+            $values = is_array($value) ? $value : (is_scalar($value) ? [$value] : []);
+            $rank = PHP_INT_MAX;
+            $normalizedValues = [];
+
+            foreach ($values as $attributeValue) {
+                if (! is_scalar($attributeValue)) {
+                    continue;
+                }
+
+                $attributeValue = (string) $attributeValue;
+                $rank = min($rank, $optionOrder[$attributeValue] ?? PHP_INT_MAX);
+                $normalizedValues[] = mb_strtolower($attributeValue);
+            }
+
+            return sprintf(
+                '%020d|%s|%010d',
+                $rank,
+                implode('|', $normalizedValues),
+                $product->id
+            );
+        });
     }
 }

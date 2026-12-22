@@ -27,6 +27,13 @@ class Setting extends Model
 
         return $settings[$key];
     }
+    public static function set(string $key, mixed $value, string $group = 'general', string $type = 'text'): void
+{
+    static::updateOrCreate(
+        ['key' => $key],
+        ['value' => $value, 'group' => $group, 'type' => $type]
+    );
+}
 
     // Vide le cache automatiquement dès qu'un paramètre est créé ou modifié
     protected static function booted(): void

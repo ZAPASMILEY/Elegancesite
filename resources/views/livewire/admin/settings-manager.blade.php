@@ -251,6 +251,14 @@
                            class="w-full border border-stone-200 px-3.5 py-2 text-sm text-stone-900 focus:outline-none focus:border-stone-500">
                 </div>
             </div>
+            <label class="flex items-center justify-between gap-4 border border-stone-200 p-4">
+    <div>
+        <span class="block text-sm font-medium text-stone-900">Autoriser la suppression de compte client</span>
+        <span class="block text-xs text-stone-500">Affiche le lien « Mon compte » et autorise DELETE /mon-compte.</span>
+    </div>
+    <input type="checkbox" wire:model="allowAccountDeletion" class="h-4 w-4 accent-[#C5A059]">
+</label>
+
 
             <div class="pt-1">
                 <button type="submit"

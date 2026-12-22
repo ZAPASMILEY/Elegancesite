@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductMedia;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -65,7 +66,8 @@ class CatalogBrowserTest extends TestCase
         Livewire::test(CatalogBrowser::class)
             ->assertSee('Nouveautés')
             ->assertSee('Une robe pour les grands moments')
-            ->assertSee('Explorer nos collections')
+            ->assertSee('Tendances pour')
+            ->assertSee('href="#home-collection-heading-'.$category->id.'"', false)
             ->assertDontSee('Filtres')
             ->assertDontSee('Budget')
             ->assertDontSee('Tout voir')
@@ -75,7 +77,8 @@ class CatalogBrowserTest extends TestCase
             ->assertSee('Filtres')
             ->assertSee('Budget')
             ->assertSee('Silhouette')
-            ->assertSee('Trier par :');
+            ->assertSee('Trier par :')
+            ->assertDontSee('Tout voir');
     }
 
     public function test_homepage_groups_new_products_by_category_and_search_keeps_results_list(): void
@@ -91,6 +94,18 @@ class CatalogBrowserTest extends TestCase
             'slug' => 'robes-de-soiree',
             'is_active' => true,
             'sort_order' => 2,
+        ]);
+        $hatCategory = Category::create([
+            'name' => 'Chapeau',
+            'slug' => 'chapeau',
+            'is_active' => true,
+            'sort_order' => 3,
+        ]);
+        $weddingGuestCategory = Category::create([
+            'name' => 'Invitées Mariage',
+            'slug' => 'invitees-mariage',
+            'is_active' => true,
+            'sort_order' => 4,
         ]);
         $weddingProduct = Product::create([
             'category_id' => $weddingCategory->id,
@@ -118,9 +133,14 @@ class CatalogBrowserTest extends TestCase
         $homepage = Livewire::test(CatalogBrowser::class);
 
         $homepage
-            ->assertSee('Explorer nos collections')
+            ->assertSee('Tendances pour')
             ->assertSee('Robes de mariée')
             ->assertSee('Robes de soirée')
+            ->assertSee('Chapeau')
+            ->assertSee('Invitées Mariage')
+            ->assertSee('href="#home-collection-heading-'.$weddingCategory->id.'"', false)
+            ->assertSee('href="#home-collection-heading-'.$eveningCategory->id.'"', false)
+            ->assertSee('aria-label="Accéder aux catégories"', false)
             ->assertSee('Création dentelle')
             ->assertSee('Création satin')
             ->assertSee('Voir toute la collection')
@@ -131,6 +151,18 @@ class CatalogBrowserTest extends TestCase
             ->assertSee('Afficher la photo 2')
             ->assertSee('products/creation-dentelle.jpg')
             ->assertSee('products/creation-satin.jpg');
+        $categoryNav = Str::before(
+            Str::after($homepage->html(), '<nav aria-label="Accéder aux catégories"'),
+            '</nav>'
+        );
+        $this->assertStringContainsString(
+            'href="'.route('category.show', $hatCategory->slug).'"',
+            $categoryNav
+        );
+        $this->assertStringContainsString(
+            'href="'.route('category.show', $weddingGuestCategory->slug).'"',
+            $categoryNav
+        );
         $this->assertSame(2, substr_count($homepage->html(), 'Voir toute la collection'));
 
         Livewire::test(CatalogBrowser::class)
